@@ -1,6 +1,6 @@
-/* 离线缓存：联网时优先取最新文件（并写入缓存），断网时回退到缓存。
-   升级静态资源时把 CACHE 版本号 +1 即可。 */
-var CACHE = 'ber-cache-v1';
+/* 离线缓存：联网时优先取最新文件（no-cache 走 304 校验，避免 GitHub Pages 的 10 分钟强缓存）并写入缓存，
+   断网时回退到缓存。升级静态资源结构时把 CACHE 版本号 +1 即可。 */
+var CACHE = 'ber-cache-v2';
 var ASSETS = [
   './',
   './index.html',
@@ -39,7 +39,7 @@ self.addEventListener('fetch', function (event) {
   if (url.origin !== self.location.origin) return; // GitHub API 等跨域请求不经过缓存
 
   event.respondWith(
-    fetch(req).then(function (res) {
+    fetch(req, { cache: 'no-cache' }).then(function (res) {
       if (res && res.ok) {
         var copy = res.clone();
         caches.open(CACHE).then(function (cache) { cache.put(req, copy); }).catch(function () {});
