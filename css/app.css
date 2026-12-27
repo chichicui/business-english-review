@@ -617,7 +617,7 @@ a:hover { text-decoration: underline; }
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s, transform 0.08s;
 }
-.opt:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.opt:hover:not(:disabled):not(.is-correct):not(.is-wrong) { border-color: var(--accent); background: var(--accent-soft); }
 .opt:active:not(:disabled) { transform: scale(0.995); }
 .opt:disabled { opacity: 1; cursor: default; }
 .opt-key {
@@ -640,7 +640,10 @@ a:hover { text-decoration: underline; }
 .skip-row .link-btn { font-size: 12.5px; }
 
 .answer-panel { margin-top: 20px; padding-top: 16px; border-top: 1px dashed var(--border-strong); }
+.result-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 11px; }
 .result-line { font-size: 14.5px; font-weight: 600; margin-bottom: 11px; }
+.result-row .result-line { margin-bottom: 0; }
+.redo-btn { flex: none; font-size: 12.5px; padding: 2px 0; white-space: nowrap; }
 .result-line.ok { color: var(--green); }
 .result-line.bad { color: var(--red); }
 .result-line.neutral { color: var(--text-2); }
@@ -820,7 +823,7 @@ kbd {
   .btn-danger:hover { filter: none; }
   .btn-danger-ghost:hover { background: transparent; }
   .link-btn:hover { text-decoration: none; }
-  .opt:hover:not(:disabled) { border-color: var(--border); background: var(--surface-2); }
+  .opt:hover:not(:disabled):not(.is-correct):not(.is-wrong) { border-color: var(--border); background: var(--surface-2); }
   .rate-btn:hover { filter: none; }
 }
 
