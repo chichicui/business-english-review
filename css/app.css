@@ -249,6 +249,7 @@ a:hover { text-decoration: underline; }
 .chip-accent { background: var(--accent-soft); color: var(--accent-strong); margin-left: 4px; }
 .chip-deck { background: var(--accent-soft); color: var(--accent-strong); }
 .chip-type { background: var(--surface-3); color: var(--text-2); }
+.chip-need { background: var(--amber-soft); color: var(--amber); }
 
 .progress {
   height: 6px; flex: 1; min-width: 40px;
