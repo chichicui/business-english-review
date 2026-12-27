@@ -923,6 +923,7 @@
       queue: queue,
       idx: 0,
       results: { total: 0, ok: 0, hard: 0, again: 0, newCount: 0, reviewCount: 0 },
+      history: [],
       startedAt: now,
       shownAt: now,
       revealed: false,
@@ -1047,10 +1048,16 @@
         '<div class="study-tip">键盘 <kbd>1</kbd> 忘记 · <kbd>2</kbd> 模糊 · <kbd>3</kbd> 认识</div>';
     }
 
+    var canUndo = !!(session.history && session.history.length);
     root.innerHTML =
       '<div class="study-screen">' +
         '<div class="study-top">' +
-          '<button type="button" class="icon-btn" data-action="close-study" aria-label="结束本轮学习">✕</button>' +
+          '<div class="study-top-actions">' +
+            '<button type="button" class="prev-btn" data-action="prev-card" aria-label="返回上一个" title="返回上一个"' + (canUndo ? '' : ' disabled') + '>' +
+              '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg><span>上一个</span>' +
+            '</button>' +
+            '<button type="button" class="icon-btn" data-action="close-study" aria-label="结束本轮学习">✕</button>' +
+          '</div>' +
           '<div class="study-meta"><span class="study-deck">' + esc(deck.name) + '</span><span class="study-count">已答 ' + session.results.total + ' · 剩余 ' + Math.max(0, total - idx) + '</span></div>' +
           '<div class="study-bar"><i style="width:' + pct + '%"></i></div>' +
         '</div>' +
@@ -1088,6 +1095,23 @@
     var now = Date.now();
     var id = session.queue[session.idx];
     var prev = state.progress[id] || null;
+    var dayKey = SRS.dateKey(now);
+
+    // 保存撤销快照，供「上一个」返回时完整还原（进度、每日统计、打卡、队列）
+    if (!session.history) session.history = [];
+    session.history.push({
+      dayKey: dayKey,
+      queue: session.queue.slice(),
+      idx: session.idx,
+      results: JSON.parse(JSON.stringify(session.results)),
+      selected: session.selected,
+      checkedIn: session.checkedIn,
+      cardId: id,
+      prevProgress: prev ? JSON.parse(JSON.stringify(prev)) : null,
+      prevDaily: state.daily[dayKey] ? JSON.parse(JSON.stringify(state.daily[dayKey])) : null,
+      prevCheckin: state.checkin[dayKey] || null
+    });
+
     var isFirst = !prev;
     var next = SRS.nextProgress(prev, rating, now);
     state.progress[id] = next;
@@ -1122,6 +1146,41 @@
       session.shownAt = now;
       renderStudy();
     }
+  }
+
+  /** 返回上一个：撤销最近一次评分，并回到那张卡片（答案保持展开，可重新评分） */
+  function undoLastRating() {
+    if (!session || !session.history || !session.history.length) return;
+    var snap = session.history.pop();
+    var id = snap.cardId;
+
+    // 还原该卡片进度（新卡则删除记录）
+    if (snap.prevProgress) state.progress[id] = snap.prevProgress;
+    else delete state.progress[id];
+
+    // 还原当天统计与打卡
+    if (snap.prevDaily) state.daily[snap.dayKey] = snap.prevDaily;
+    else delete state.daily[snap.dayKey];
+    if (snap.prevCheckin) state.checkin[snap.dayKey] = snap.prevCheckin;
+    else delete state.checkin[snap.dayKey];
+
+    // 还原会话位置与队列（包括撤销“随机插回队列”的那张卡）
+    session.queue = snap.queue.slice();
+    session.idx = snap.idx;
+    session.results = snap.results;
+    session.ended = false;
+    session.checkedIn = false;
+    session.revealed = true;
+    session.selected = snap.selected || null;
+    session.shownAt = Date.now();
+
+    document.body.classList.add('study-open');
+    var root = $('#study-root');
+    root.classList.remove('hidden');
+    saveState(false);
+    updateHeaderSync();
+    renderStudy();
+    scrollAnswerIntoView();
   }
 
   function finishSession() {
@@ -1167,6 +1226,7 @@
           '<div class="summary-actions">' +
             (canExtra ? '<button type="button" class="btn btn-ghost btn-block" data-action="extra-new-study" data-n="10">再学 10 张新卡</button>' : '') +
             (!ps.planDone ? '<button type="button" class="btn btn-primary btn-block" data-action="resume-study">继续学习今日任务</button>' : '') +
+            ((session.history && session.history.length) ? '<button type="button" class="btn btn-ghost btn-block" data-action="prev-card">← 返回上一个（撤销上一次评分）</button>' : '') +
             '<button type="button" class="btn btn-primary btn-block" data-action="close-study">返回首页</button>' +
           '</div>' +
         '</div>' +
@@ -1485,6 +1545,7 @@
       case 'reveal': revealCurrent(); break;
       case 'pick-option': pickOption(el.dataset.key); break;
       case 'rate': rateCurrent(parseInt(el.dataset.rating, 10)); break;
+      case 'prev-card': undoLastRating(); break;
       case 'close-study': handleCloseStudy(); break;
       case 'extra-new-study': startSession({ extraNew: parseInt(el.dataset.n, 10) || 10 }); break;
       case 'resume-study': startSession(); break;
@@ -1523,9 +1584,15 @@
   document.addEventListener('keydown', function (e) {
     var modalRoot = $('#modal-root');
     if (modalRoot && modalRoot.classList.contains('open')) return;
-    if (!session || session.ended) return;
+    if (!session) return;
     var tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === 'Backspace' && session.history && session.history.length) {
+      e.preventDefault();
+      undoLastRating();
+      return;
+    }
+    if (session.ended) return;
     if (!session.revealed) {
       if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); revealCurrent(); }
     } else {
