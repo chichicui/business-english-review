@@ -242,7 +242,7 @@ window.REVIEW_DATA = {
    "type": "qa",
    "front": "哪些名词后的从句要用 (should) + 动词原形？",
    "answer": "suggestion, proposal, recommendation, advice, demand, requirement, request, order, resolution（决议）, decision, insistence",
-   "back": "助记：suggestion, proposal, recommendation, advice, demand, requirement, request, order, resolution, decision, insistence。",
+   "back": "助记：建议、要求、命令、决定、坚持类名词后的从句用 (should) + 动词原形。",
    "source": "1.3 (should) do"
   },
   {

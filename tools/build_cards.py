@@ -293,7 +293,7 @@ def build_grammar(blocks, b):
     b.add('g-subj',
           '哪些名词后的从句要用 (should) + 动词原形？',
           noun_list,
-          '助记：suggestion, proposal, recommendation, advice, demand, requirement, request, order, resolution, decision, insistence。',
+          '助记：建议、要求、命令、决定、坚持类名词后的从句用 (should) + 动词原形。',
           '1.3 (should) do')
     b.add('g-subj',
           'suggest 和 insist 什么时候不用虚拟语气？',
