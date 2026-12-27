@@ -8,8 +8,8 @@
   var SECTIONS = DATA.sections || [];
   var DECKS = DATA.decks || [];
   var STORE_KEY = 'ber.state.v1';
-  var DEFAULT_SETTINGS = { dailyNew: 20, scope: 'all', examDate: '', theme: 'auto' };
-  var DAILY_OPTIONS = [5, 10, 15, 20, 25, 30, 40, 50, 60];
+  var DEFAULT_SETTINGS = { dailyNew: 20, scope: 'all', theme: 'auto' };
+  var DAILY_OPTIONS = [5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 300, 500];
   var WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
   var cardById = {}, deckById = {}, sectionById = {}, deckCards = {}, deckCount = {}, sectionCount = {};
@@ -40,6 +40,13 @@
     v = parseInt(v, 10);
     if (!isFinite(v)) return dflt;
     return Math.max(lo, Math.min(hi, v));
+  }
+  /** 每日新卡：0 表示不限；其余为 1–100000 的整数 */
+  function normalizeDailyNew(v) {
+    var n = parseInt(v, 10);
+    if (!isFinite(n)) return 20;
+    if (n <= 0) return 0;
+    return Math.min(100000, n);
   }
   function formatDateTime(ts) {
     if (!ts) return '—';
@@ -77,9 +84,8 @@
     if (!raw || typeof raw !== 'object') return freshState(now);
     var s = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
     var settings = {
-      dailyNew: clampInt(s.dailyNew, 1, 200, 20),
+      dailyNew: normalizeDailyNew(s.dailyNew),
       scope: (typeof s.scope === 'string' && (s.scope === 'all' || deckById[s.scope] || sectionById[s.scope])) ? s.scope : 'all',
-      examDate: /^\d{4}-\d{2}-\d{2}$/.test(s.examDate || '') ? s.examDate : '',
       theme: (s.theme === 'light' || s.theme === 'dark') ? s.theme : 'auto'
     };
     var progress = {};
@@ -119,7 +125,8 @@
         hard: Math.max(0, Number(d.hard) || 0),
         again: Math.max(0, Number(d.again) || 0),
         sec: Math.max(0, Number(d.sec) || 0),
-        extraNew: Math.max(0, Number(d.extraNew) || 0)
+        extraNew: Math.max(0, Number(d.extraNew) || 0),
+        e: Math.max(0, Number(d.e) || 0)
       };
     });
     var checkin = {};
@@ -161,7 +168,7 @@
 
   function ensureDay(now) {
     var k = SRS.dateKey(now);
-    if (!state.daily[k]) state.daily[k] = { r: 0, n: 0, ok: 0, hard: 0, again: 0, sec: 0, extraNew: 0 };
+    if (!state.daily[k]) state.daily[k] = { r: 0, n: 0, ok: 0, hard: 0, again: 0, sec: 0, extraNew: 0, e: 0 };
     return state.daily[k];
   }
 
@@ -195,10 +202,12 @@
     return html;
   }
   function dailyOptions(current) {
+    current = normalizeDailyNew(current);
     var list = DAILY_OPTIONS.slice();
-    current = clampInt(current, 1, 200, 20);
-    if (list.indexOf(current) < 0) { list.push(current); list.sort(function (a, b) { return a - b; }); }
-    return list.map(function (n) { return '<option value="' + n + '"' + (n === current ? ' selected' : '') + '>' + n + ' 张 / 天</option>'; }).join('');
+    if (current > 0 && list.indexOf(current) < 0) { list.push(current); list.sort(function (a, b) { return a - b; }); }
+    var html = list.map(function (n) { return '<option value="' + n + '"' + (n === current ? ' selected' : '') + '>' + n + ' 张 / 天</option>'; }).join('');
+    html += '<option value="0"' + (current === 0 ? ' selected' : '') + '>不限</option>';
+    return html;
   }
   function newLearnedToday(now) {
     var sod = SRS.startOfDay(now), eod = SRS.endOfDay(now), n = 0;
@@ -214,19 +223,35 @@
     var eod = SRS.endOfDay(now), sod = SRS.startOfDay(now);
     var d = state.daily[SRS.dateKey(now)] || {};
     var cards = scopeCards(scope);
-    var dueCount = 0, doneToday = 0, availNew = 0;
+    var dueCount = 0, doneToday = 0, availNew = 0, futureCount = 0;
     cards.forEach(function (c) {
       var p = state.progress[c.id];
       if (!p) { availNew++; return; }
-      if (p.due <= eod) dueCount++;
-      else if (p.last >= sod && p.last <= eod) doneToday++;
+      if (p.due <= eod) {
+        dueCount++;
+      } else {
+        if (p.st === 'review') futureCount++;
+        if (p.last >= sod && p.last <= eod) doneToday++;
+      }
     });
     var newDone = newLearnedToday(now);
-    var dailyNew = clampInt(state.settings.dailyNew, 1, 200, 20);
+    var dailyNew = normalizeDailyNew(state.settings.dailyNew);
+    var unlimitedNew = dailyNew === 0;
     var extra = Math.max(0, Number(d.extraNew) || 0);
-    var newCap = Math.max(0, dailyNew + extra - newDone);
+    var newCap = unlimitedNew ? availNew : Math.max(0, dailyNew + extra - newDone);
     var newRemaining = Math.min(newCap, availNew);
-    var pending = dueCount + newRemaining;
+    // 每日新卡额度用不完的部分（或「不限」且新卡已全部学完时）自动转为提前复习：
+    // 提前复习对象 = 当前范围内将在以后到期（due > 今天结束）的复习卡，按到期先后取最近的。
+    var earlyQuota;
+    if (unlimitedNew) {
+      earlyQuota = availNew === 0 ? futureCount : 0;
+    } else {
+      var leftover = Math.max(0, dailyNew + extra - newDone - availNew);
+      earlyQuota = Math.min(leftover, futureCount);
+    }
+    var earlyDone = Math.max(0, Number(d.e) || 0);
+    var earlyRemaining = Math.max(0, earlyQuota - earlyDone);
+    var pending = dueCount + newRemaining + earlyRemaining;
     var total = doneToday + pending;
     return {
       scope: scope,
@@ -239,7 +264,11 @@
       ratio: total > 0 ? Math.min(1, doneToday / total) : 1,
       newDone: newDone,
       dailyNew: dailyNew,
-      newTarget: dailyNew + extra,
+      unlimitedNew: unlimitedNew,
+      earlyQuota: earlyQuota,
+      earlyDone: earlyDone,
+      earlyRemaining: earlyRemaining,
+      futureCount: futureCount,
       planDone: pending === 0
     };
   }
@@ -365,16 +394,6 @@
     }
     return { start: start, cells: cells };
   }
-  function examInfo(now) {
-    var ds = state.settings.examDate;
-    if (!ds) return null;
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ds);
-    if (!m) return null;
-    var examDay = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
-    var diff = Math.round((examDay - SRS.startOfDay(now)) / SRS.DAY);
-    return { diff: diff, date: ds };
-  }
-
   // ------------------------------------------------------------------ 主题
   function resolveTheme() {
     var t = state.settings.theme || 'auto';
@@ -441,9 +460,10 @@
     var streaks = computeStreaks(now);
     var d = state.daily[SRS.dateKey(now)] || {};
     var checkedToday = !!state.checkin[SRS.dateKey(now)];
-    var exam = examInfo(now);
     var hour = new Date(now).getHours();
     var greet = hour < 6 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
+    var todayDate = new Date(now);
+    var todayLabel = (todayDate.getMonth() + 1) + ' 月 ' + todayDate.getDate() + ' 日 · ' + WEEKDAYS[todayDate.getDay()];
     var pct = Math.round(ps.ratio * 100);
     var R = 34, C = 2 * Math.PI * R;
     var dash = C * ps.ratio;
@@ -453,23 +473,17 @@
     var unseenTotal = CARDS.length - st.seen;
     var etaText = '';
     if (unseenTotal <= 0) {
-      etaText = '全部 ' + CARDS.length + ' 张卡片已学完，接下来按记忆算法复习即可。';
+      etaText = ps.unlimitedNew
+        ? '全部 ' + CARDS.length + ' 张卡片已学完；每日新卡不限时，会继续提前复习接下来的卡片。'
+        : '全部 ' + CARDS.length + ' 张卡片已学完，接下来按记忆算法复习即可。';
+    } else if (ps.unlimitedNew) {
+      etaText = '每日新卡不限：今天会学习当前范围内全部 ' + ps.availNew + ' 张剩余新卡，学完后自动转入提前复习。';
     } else {
       var daysNeeded = Math.ceil(unseenTotal / ps.dailyNew);
       etaText = '还有 ' + unseenTotal + ' 张未学；按每日 ' + ps.dailyNew + ' 张新卡，预计 ' + formatDateCN(SRS.addDays(SRS.startOfDay(now), daysNeeded)) + ' 学完（不含复习）。';
     }
-
-    var examHtml;
-    if (!exam) {
-      examHtml = '<button type="button" class="link-btn" data-action="goto-settings">去设置考试日期，显示倒计时 →</button>';
-    } else if (exam.diff > 1) {
-      examHtml = '<span class="exam-count"><b>' + exam.diff + '</b> 天后考试 · ' + esc(exam.date) + '</span>';
-    } else if (exam.diff === 1) {
-      examHtml = '<span class="exam-count hot"><b>明天</b> 考试 · ' + esc(exam.date) + '</span>';
-    } else if (exam.diff === 0) {
-      examHtml = '<span class="exam-count hot"><b>今天</b> 考试，加油！</span>';
-    } else {
-      examHtml = '<span class="exam-count past">考试日期 ' + esc(exam.date) + ' 已过，可在设置中更新</span>';
+    if (ps.earlyRemaining > 0) {
+      etaText += ' 每日新卡额度超出剩余新卡的部分已转为提前复习，还有 ' + ps.earlyRemaining + ' 张待提前复习。';
     }
 
     var syncSt = syncStatus();
@@ -480,9 +494,14 @@
 
     var primaryHtml;
     if (!ps.planDone) {
+      var primaryLabel = ps.dueCount > 0 ? '开始复习' : (ps.newRemaining > 0 ? '开始学习新卡' : '开始提前复习');
+      var subParts = [];
+      if (ps.dueCount > 0) subParts.push('待复习 ' + ps.dueCount);
+      if (ps.newRemaining > 0) subParts.push('待新学 ' + ps.newRemaining);
+      if (ps.earlyRemaining > 0) subParts.push('提前复习 ' + ps.earlyRemaining);
+      subParts.push('共 ' + ps.pending + ' 张');
       primaryHtml = '<button type="button" class="btn btn-primary btn-lg btn-block" data-action="start">' +
-        (ps.dueCount > 0 ? '开始复习' : '开始学习新卡') +
-        '<span class="btn-sub">' + (ps.dueCount > 0 ? '待复习 ' + ps.dueCount + ' · ' : '') + '待新学 ' + ps.newRemaining + ' · 共 ' + ps.pending + ' 张</span></button>';
+        primaryLabel + '<span class="btn-sub">' + subParts.join(' · ') + '</span></button>';
     } else {
       primaryHtml = '<div class="done-banner"><span class="done-check">✓</span><div><strong>今日任务已完成</strong><small>' + (checkedToday ? '已打卡，明天记得回来复习' : '今日已无到期任务') + '</small></div></div>';
       if (ps.availNew > 0) {
@@ -507,7 +526,7 @@
 
     view.innerHTML =
       '<section class="hero">' +
-        '<div class="hero-kicker">' + examHtml + '</div>' +
+        '<div class="hero-kicker">' + todayLabel + '</div>' +
         '<h1>' + greet + '，' + (ps.planDone ? '今天的任务已经清空' : '稳稳记住今天的内容') + '</h1>' +
       '</section>' +
       '<section class="today-card">' +
@@ -523,12 +542,13 @@
             '</svg>' +
             '<div class="ring-label"><strong>' + pct + '%</strong><span>' + (ps.planDone ? '已完成' : '今日进度') + '</span></div>' +
           '</div>' +
-          '<div class="today-nums">' +
+          '<div class="today-nums' + (ps.earlyRemaining > 0 ? ' three' : '') + '">' +
             '<div class="num-cell"><span class="num-label">待复习</span><strong class="num num-due">' + ps.dueCount + '</strong></div>' +
             '<div class="num-cell"><span class="num-label">待新学</span><strong class="num num-new">' + ps.newRemaining + '</strong></div>' +
+            (ps.earlyRemaining > 0 ? '<div class="num-cell"><span class="num-label">提前复习</span><strong class="num num-early">' + ps.earlyRemaining + '</strong></div>' : '') +
           '</div>' +
         '</div>' +
-        '<div class="today-sub">今日已学 ' + ps.doneToday + ' 张 · 今日已答 ' + (d.r || 0) + ' 次 · 每日新卡 ' + ps.dailyNew + ' 张</div>' +
+        '<div class="today-sub">今日已学 ' + ps.doneToday + ' 张 · 今日已答 ' + (d.r || 0) + ' 次 · 每日新卡 ' + (ps.unlimitedNew ? '不限' : ps.dailyNew + ' 张') + '</div>' +
         '<div class="today-actions">' + primaryHtml + '</div>' +
       '</section>' +
       '<section class="mini-stats">' +
@@ -719,13 +739,6 @@
     var cfg = Sync.loadConfig();
     var tokenSaved = !!cfg.token;
     var st = syncStatus();
-    var exam = examInfo(Date.now());
-    var examHint = '';
-    if (exam) {
-      examHint = exam.diff > 0 ? ('距考试还有 ' + exam.diff + ' 天') : exam.diff === 0 ? '就是今天，加油！' : '考试日期已过，可以更新为下一次考试';
-    } else {
-      examHint = '设置后首页会显示考试倒计时';
-    }
 
     var syncStateHtml;
     if (tokenSaved) {
@@ -745,16 +758,15 @@
       '<section class="panel">' +
         '<div class="panel-head"><h3>学习计划</h3></div>' +
         '<div class="form-grid">' +
-          '<label class="field"><span>考试日期</span><input type="date" id="set-exam" value="' + esc(state.settings.examDate) + '"></label>' +
           '<label class="field"><span>每日新卡</span><select id="set-daily">' + dailyOptions(state.settings.dailyNew) + '</select></label>' +
-          '<label class="field field-wide"><span>复习范围</span><select id="set-scope">' + scopeOptions(state.settings.scope || 'all') + '</select></label>' +
           '<label class="field"><span>外观</span><select id="set-theme">' +
             '<option value="auto"' + (state.settings.theme === 'auto' ? ' selected' : '') + '>跟随系统</option>' +
             '<option value="light"' + (state.settings.theme === 'light' ? ' selected' : '') + '>浅色</option>' +
             '<option value="dark"' + (state.settings.theme === 'dark' ? ' selected' : '') + '>深色</option>' +
           '</select></label>' +
+          '<label class="field field-wide"><span>复习范围</span><select id="set-scope">' + scopeOptions(state.settings.scope || 'all') + '</select></label>' +
         '</div>' +
-        '<p class="hint">' + esc(examHint) + '；每日任务是「今天到期的复习卡 + 每日新卡」，完成即自动打卡。</p>' +
+        '<p class="hint">每日任务是「今天到期的复习卡 + 每日新卡 + 提前复习」。每日新卡可选「不限」：学完当前范围的全部剩余新卡后自动转入提前复习；选了具体数量但超过剩余新卡时，多出的额度会按到期先后提前复习之后的卡片。全部完成即自动打卡。</p>' +
       '</section>' +
 
       '<section class="panel sync-panel">' +
@@ -804,8 +816,9 @@
             '<li><b>复习卡 · 忘记</b>：间隔缩为原来的 1/4，ease −0.2；当天还需再答对 3 次后才按新间隔复习。</li>' +
             '<li><b>复习卡 · 模糊</b>：间隔 ×1.2，ease −0.15；当天还需再答对 2 次后才按新间隔复习。</li>' +
             '<li><b>复习卡 · 认识</b>：间隔 ×ease（至少 +1 天），ease +0.05（初始 2.4，范围 1.3–3.0）。</li>' +
-            '<li><b>每日任务</b> = 今天到期的复习卡 + 每日新卡额度；当天忘 / 模糊的卡片会在当天随机时刻再出现，直到还清次数才算完成并打卡。</li>' +
-            '<li><b>打卡</b>：完成当日全部到期任务后自动记录；「连续打卡」按打卡日历统计。</li>' +
+            '<li><b>每日任务</b> = 今天到期的复习卡 + 每日新卡额度 + 提前复习额度；当天忘 / 模糊的卡片会在当天随机时刻再出现，直到还清次数才算完成并打卡。</li>' +
+            '<li><b>提前复习</b>：每日新卡选「不限」时，学完当前范围全部剩余新卡后自动转入提前复习；选了具体数量但超过剩余新卡时，多出的额度按到期先后提前复习之后的复习卡（可当作「每日学习量」用）。</li>' +
+            '<li><b>打卡</b>：完成当日全部任务后自动记录；「连续打卡」按打卡日历统计。</li>' +
             '<li><b>数据</b>：进度存在浏览器 localStorage；已学 0 张时首次进入，所有卡片都是新卡。</li>' +
           '</ul>' +
         '</details>' +
@@ -888,11 +901,12 @@
     var ps = planStats(now);
     var eod = SRS.endOfDay(now);
     var cards = scopeCards(ps.scope);
-    var due = [], fresh = [];
+    var due = [], fresh = [], early = [];
     cards.forEach(function (c) {
       var p = state.progress[c.id];
       if (!p) fresh.push(c);
       else if (p.due <= eod) due.push(c);
+      else if (p.st === 'review') early.push({ c: c, due: p.due });
     });
     due.sort(function (a, b) {
       var pa = state.progress[a.id], pb = state.progress[b.id];
@@ -902,7 +916,14 @@
       return a.id < b.id ? -1 : 1;
     });
     var freshCards = fresh.slice(0, ps.newRemaining);
-    return due.map(function (c) { return c.id; }).concat(freshCards.map(function (c) { return c.id; }));
+    // 提前复习：从未来到期的复习卡里按到期时间从近到远取
+    early.sort(function (a, b) {
+      return (a.due - b.due) || (a.c.id < b.c.id ? -1 : 1);
+    });
+    var earlyCards = early.slice(0, ps.earlyRemaining).map(function (x) { return x.c; });
+    return due.map(function (c) { return c.id; })
+      .concat(freshCards.map(function (c) { return c.id; }))
+      .concat(earlyCards.map(function (c) { return c.id; }));
   }
 
   function startSession(opts) {
@@ -922,7 +943,7 @@
     session = {
       queue: queue,
       idx: 0,
-      results: { total: 0, ok: 0, hard: 0, again: 0, newCount: 0, reviewCount: 0 },
+      results: { total: 0, ok: 0, hard: 0, again: 0, newCount: 0, reviewCount: 0, earlyCount: 0 },
       history: [],
       startedAt: now,
       shownAt: now,
@@ -1134,6 +1155,8 @@
     });
 
     var isFirst = !prev;
+    // 提前复习卡：已进入复习阶段、但原本到期日在今天之后（due > 今天结束）
+    var wasEarly = !!(prev && prev.st === 'review' && prev.due > SRS.endOfDay(now));
     var next = SRS.nextProgress(prev, rating, now);
     state.progress[id] = next;
 
@@ -1141,11 +1164,13 @@
     d.r += 1;
     if (isFirst) d.n += 1;
     if (rating === 2) d.ok += 1; else if (rating === 1) d.hard += 1; else d.again += 1;
+    if (wasEarly) d.e = (d.e || 0) + 1;
     d.sec += Math.max(0, Math.min(600, Math.round((now - session.shownAt) / 1000)));
 
     var res = session.results;
     res.total += 1;
     if (isFirst) res.newCount += 1; else res.reviewCount += 1;
+    if (wasEarly) res.earlyCount = (res.earlyCount || 0) + 1;
     if (rating === 2) res.ok += 1; else if (rating === 1) res.hard += 1; else res.again += 1;
 
     // 当天还需巩固（忘记 3 次 / 模糊 2 次）的卡片：随机插回本次队列靠后的位置
@@ -1243,7 +1268,7 @@
             '<div><span>认识率</span><strong>' + acc + '</strong><small>%</small></div>' +
             '<div><span>用时</span><strong class="sum-time">' + formatDuration(elapsed) + '</strong></div>' +
           '</div>' +
-          '<div class="summary-breakdown">认识 ' + res.ok + ' · 模糊 ' + res.hard + ' · 忘记 ' + res.again + '</div>' +
+          '<div class="summary-breakdown">认识 ' + res.ok + ' · 模糊 ' + res.hard + ' · 忘记 ' + res.again + (res.earlyCount ? ' · 提前复习 ' + res.earlyCount + ' 次' : '') + '</div>' +
           '<div class="summary-actions">' +
             (canExtra ? '<button type="button" class="btn btn-ghost btn-block" data-action="extra-new-study" data-n="10">再学 10 张新卡</button>' : '') +
             (!ps.planDone ? '<button type="button" class="btn btn-primary btn-block" data-action="resume-study">继续学习今日任务</button>' : '') +
@@ -1478,7 +1503,7 @@
   function handleResetProgress() {
     confirmDialog(
       '重置全部学习进度？',
-      '会清空本机的学习记录、打卡日历和统计数据，恢复到刚安装的状态（复习范围、考试日期、外观、GitHub Token 保留）。<br><b>此操作不可撤销</b>，也不会删除 GitHub 上的旧记录；重置后请不要在旧设备上点「上传」，否则会覆盖云端。',
+      '会清空本机的学习记录、打卡日历和统计数据，恢复到刚安装的状态（复习范围、每日新卡、外观、GitHub Token 保留）。<br><b>此操作不可撤销</b>，也不会删除 GitHub 上的旧记录；重置后请不要在旧设备上点「上传」，否则会覆盖云端。',
       '确认重置', true
     ).then(function (ok) {
       if (!ok) return;
@@ -1509,22 +1534,14 @@
     toast('复习范围已切换为「' + scopeLabel(scope) + '」' + (newly ? '，今日任务已完成并打卡' : ''), 'success');
   }
   function updateDailyNew(val) {
-    var n = clampInt(val, 1, 200, 20);
+    var n = normalizeDailyNew(val);
     if (state.settings.dailyNew === n) return;
     state.settings.dailyNew = n;
     var newly = maybeCheckIn(Date.now());
     saveState();
     updateHeaderSync();
     renderTab(currentTab);
-    toast('每日新卡已设为 ' + n + ' 张' + (newly ? '，今日任务已完成并打卡' : ''), 'success');
-  }
-  function updateExamDate(val) {
-    var v = /^\d{4}-\d{2}-\d{2}$/.test(val || '') ? val : '';
-    state.settings.examDate = v;
-    saveState();
-    updateHeaderSync();
-    renderTab(currentTab);
-    toast(v ? '考试日期已更新' : '已清除考试日期', 'info');
+    toast('每日新卡已设为 ' + (n === 0 ? '不限' : n + ' 张') + (newly ? '，今日任务已完成并打卡' : ''), 'success');
   }
 
   // ------------------------------------------------------------------ 路由 / 渲染
@@ -1586,7 +1603,6 @@
     if (!el) return;
     if (el.id === 'home-scope' || el.id === 'set-scope') setScope(el.value);
     else if (el.id === 'home-daily' || el.id === 'set-daily') updateDailyNew(el.value);
-    else if (el.id === 'set-exam') updateExamDate(el.value);
     else if (el.id === 'set-theme') {
       state.settings.theme = (el.value === 'light' || el.value === 'dark') ? el.value : 'auto';
       saveState();

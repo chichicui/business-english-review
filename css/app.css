@@ -301,11 +301,6 @@ a:hover { text-decoration: underline; }
 /* -------------------------------------------------------------------------- 首页 */
 .hero { padding: 14px 2px 14px; }
 .hero-kicker { font-size: 12.5px; color: var(--muted); min-height: 20px; display: flex; align-items: center; }
-.exam-count { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); color: var(--text-2); font-size: 12px; }
-.exam-count b { color: var(--accent-strong); font-size: 14px; }
-.exam-count.hot { background: var(--amber-soft); border-color: rgba(196, 122, 22, 0.25); color: var(--amber); }
-.exam-count.hot b { color: var(--amber); }
-.exam-count.past { background: var(--surface-2); color: var(--muted); }
 .hero h1 { margin: 8px 0 0; font-size: 25px; line-height: 1.3; letter-spacing: -0.015em; font-weight: 800; }
 
 .today-card {
@@ -338,6 +333,9 @@ a:hover { text-decoration: underline; }
 .ring-label strong { font-size: 20px; font-weight: 800; }
 .ring-label span { font-size: 10px; color: var(--muted); margin-top: 2px; }
 .today-nums { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 9px; min-width: 0; }
+.today-nums.three { grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.today-nums.three .num-cell { padding: 10px 9px; }
+.today-nums.three .num { font-size: 25px; }
 .num-cell {
   display: flex; flex-direction: column; gap: 2px;
   padding: 10px 12px;
@@ -349,6 +347,7 @@ a:hover { text-decoration: underline; }
 .num { font-size: 28px; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
 .num-due { color: var(--accent-strong); }
 .num-new { color: var(--blue); }
+.num-early { color: var(--amber); }
 .today-sub { position: relative; z-index: 1; margin-top: 12px; font-size: 12px; color: var(--muted); }
 .today-actions { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .done-banner {
@@ -792,6 +791,9 @@ kbd {
   .ring-wrap, .ring { width: 80px; height: 80px; }
   .num { font-size: 25px; }
   .num-cell { padding: 9px 10px; }
+  .today-nums.three .num-cell { padding: 8px 7px; }
+  .today-nums.three .num { font-size: 22px; }
+  .today-nums.three .num-label { font-size: 10.5px; }
   .form-row { gap: 8px; }
   .summary-stats { grid-template-columns: repeat(2, 1fr); }
   .ci-body { padding-left: 12px; }
