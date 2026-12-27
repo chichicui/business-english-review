@@ -294,6 +294,46 @@ a:hover { text-decoration: underline; }
   transition: border-color 0.15s, background 0.15s;
 }
 .field select:focus, .field input:focus, .token-row input:focus { border-color: var(--accent); background: var(--surface); }
+
+/* 每日新卡：手动输入数字 + 「不限」勾选 */
+.daily-ctrl { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.num-wrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+.daily-input {
+  width: 100%;
+  padding: 10px 26px 10px 11px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 16px;
+  outline: none;
+  min-width: 0;
+  -moz-appearance: textfield;
+  appearance: textfield;
+  transition: border-color 0.15s, background 0.15s;
+}
+.daily-input::-webkit-outer-spin-button,
+.daily-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.daily-input:focus { border-color: var(--accent); background: var(--surface); }
+.daily-input:disabled { opacity: 0.6; }
+.num-unit { position: absolute; right: 10px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.unlim-toggle {
+  flex: none;
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 43px; padding: 0 8px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px; font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.unlim-toggle input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+.unlim-toggle.on { background: var(--accent-soft); border-color: transparent; color: var(--accent-strong); }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; margin-top: 12px; }
 .field-wide { grid-column: 1 / -1; }

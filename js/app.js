@@ -9,7 +9,6 @@
   var DECKS = DATA.decks || [];
   var STORE_KEY = 'ber.state.v1';
   var DEFAULT_SETTINGS = { dailyNew: 20, scope: 'all', theme: 'auto' };
-  var DAILY_OPTIONS = [5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 300, 500];
   var WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
   var cardById = {}, deckById = {}, sectionById = {}, deckCards = {}, deckCount = {}, sectionCount = {};
@@ -201,13 +200,19 @@
     html += '</optgroup>';
     return html;
   }
-  function dailyOptions(current) {
-    current = normalizeDailyNew(current);
-    var list = DAILY_OPTIONS.slice();
-    if (current > 0 && list.indexOf(current) < 0) { list.push(current); list.sort(function (a, b) { return a - b; }); }
-    var html = list.map(function (n) { return '<option value="' + n + '"' + (n === current ? ' selected' : '') + '>' + n + ' 张 / 天</option>'; }).join('');
-    html += '<option value="0"' + (current === 0 ? ' selected' : '') + '>不限</option>';
-    return html;
+  var lastFiniteDaily = (state.settings.dailyNew > 0 ? state.settings.dailyNew : 20); // 取消「不限」时恢复的数字
+
+  function dailyInputHtml(prefix, current) {
+    var n = normalizeDailyNew(current);
+    var unlimited = n === 0;
+    if (!unlimited) lastFiniteDaily = n;
+    return '<div class="daily-ctrl">' +
+      '<div class="num-wrap">' +
+        '<input type="number" class="daily-input" id="' + prefix + '-daily" min="1" max="100000" step="1" inputmode="numeric" autocomplete="off" value="' + (unlimited ? '' : n) + '" placeholder="' + (unlimited ? '不限' : '') + '"' + (unlimited ? ' disabled' : '') + ' aria-label="每日新卡数量">' +
+        (unlimited ? '' : '<span class="num-unit">张</span>') +
+      '</div>' +
+      '<label class="unlim-toggle' + (unlimited ? ' on' : '') + '"><input type="checkbox" id="' + prefix + '-daily-unlimited"' + (unlimited ? ' checked' : '') + '><span>不限</span></label>' +
+    '</div>';
   }
   function newLearnedToday(now) {
     var sod = SRS.startOfDay(now), eod = SRS.endOfDay(now), n = 0;
@@ -560,7 +565,7 @@
         '<div class="panel-head"><h3>学习计划</h3><button type="button" class="link-btn" data-action="goto-settings">更多设置 →</button></div>' +
         '<div class="form-row">' +
           '<label class="field"><span>复习范围</span><select id="home-scope">' + scopeOptions(ps.scope) + '</select></label>' +
-          '<label class="field"><span>每日新卡</span><select id="home-daily">' + dailyOptions(ps.dailyNew) + '</select></label>' +
+          '<div class="field"><span>每日新卡</span>' + dailyInputHtml('home', ps.dailyNew) + '</div>' +
         '</div>' +
         '<p class="hint">' + esc(etaText) + '</p>' +
       '</section>' +
@@ -758,7 +763,7 @@
       '<section class="panel">' +
         '<div class="panel-head"><h3>学习计划</h3></div>' +
         '<div class="form-grid">' +
-          '<label class="field"><span>每日新卡</span><select id="set-daily">' + dailyOptions(state.settings.dailyNew) + '</select></label>' +
+          '<div class="field"><span>每日新卡</span>' + dailyInputHtml('set', state.settings.dailyNew) + '</div>' +
           '<label class="field"><span>外观</span><select id="set-theme">' +
             '<option value="auto"' + (state.settings.theme === 'auto' ? ' selected' : '') + '>跟随系统</option>' +
             '<option value="light"' + (state.settings.theme === 'light' ? ' selected' : '') + '>浅色</option>' +
@@ -766,7 +771,7 @@
           '</select></label>' +
           '<label class="field field-wide"><span>复习范围</span><select id="set-scope">' + scopeOptions(state.settings.scope || 'all') + '</select></label>' +
         '</div>' +
-        '<p class="hint">每日任务是「今天到期的复习卡 + 每日新卡 + 提前复习」。每日新卡可选「不限」：学完当前范围的全部剩余新卡后自动转入提前复习；选了具体数量但超过剩余新卡时，多出的额度会按到期先后提前复习之后的卡片。全部完成即自动打卡。</p>' +
+        '<p class="hint">每日任务是「今天到期的复习卡 + 每日新卡 + 提前复习」。每日新卡可直接输入数量（1–100000），或勾选「不限」：学完当前范围的全部剩余新卡后自动转入提前复习；输入的数量超过剩余新卡时，多出的额度会按到期先后提前复习之后的卡片。全部完成即自动打卡。</p>' +
       '</section>' +
 
       '<section class="panel sync-panel">' +
@@ -1533,15 +1538,39 @@
     renderTab(currentTab);
     toast('复习范围已切换为「' + scopeLabel(scope) + '」' + (newly ? '，今日任务已完成并打卡' : ''), 'success');
   }
-  function updateDailyNew(val) {
-    var n = normalizeDailyNew(val);
-    if (state.settings.dailyNew === n) return;
+  function applyDailyChange(n) {
+    n = normalizeDailyNew(n);
+    if (state.settings.dailyNew === n) return false;
     state.settings.dailyNew = n;
+    if (n > 0) lastFiniteDaily = n;
     var newly = maybeCheckIn(Date.now());
     saveState();
     updateHeaderSync();
-    renderTab(currentTab);
     toast('每日新卡已设为 ' + (n === 0 ? '不限' : n + ' 张') + (newly ? '，今日任务已完成并打卡' : ''), 'success');
+    return true;
+  }
+  // 勾选 / 取消「不限」：即时生效并重绘
+  function toggleDailyUnlimited(checked) {
+    var n = checked ? 0 : (lastFiniteDaily > 0 ? lastFiniteDaily : 20);
+    applyDailyChange(n);
+    renderTab(currentTab);
+  }
+  // 手动输入数量：失焦或回车后生效（数字校验）
+  function applyDailyNumberInput(el) {
+    var raw = String(el.value == null ? '' : el.value).trim();
+    var n = parseInt(raw, 10);
+    if (!isFinite(n) || n < 1) {
+      toast('请输入大于 0 的整数（例如 20）', 'error');
+      // 延迟重绘，恢复为当前已保存的数量（避免吞掉紧接着的点击）
+      setTimeout(function () { renderTab(currentTab); }, 30);
+      return;
+    }
+    if (n > 100000) n = 100000;
+    applyDailyChange(n);
+    // 延迟重绘：先让紧接着点击「开始学习」等按钮的 click 完成，再刷新首页数字 / 提示
+    setTimeout(function () {
+      if (currentTab === 'home' || currentTab === 'settings') renderTab(currentTab);
+    }, 40);
   }
 
   // ------------------------------------------------------------------ 路由 / 渲染
@@ -1602,7 +1631,8 @@
     var el = e.target;
     if (!el) return;
     if (el.id === 'home-scope' || el.id === 'set-scope') setScope(el.value);
-    else if (el.id === 'home-daily' || el.id === 'set-daily') updateDailyNew(el.value);
+    else if (el.id === 'home-daily-unlimited' || el.id === 'set-daily-unlimited') toggleDailyUnlimited(el.checked);
+    else if (el.id === 'home-daily' || el.id === 'set-daily') applyDailyNumberInput(el);
     else if (el.id === 'set-theme') {
       state.settings.theme = (el.value === 'light' || el.value === 'dark') ? el.value : 'auto';
       saveState();
@@ -1617,6 +1647,16 @@
 
   document.addEventListener('input', function (e) {
     if (e.target && e.target.id === 'token-input') tokenDraft = e.target.value;
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var el = e.target;
+    if (el && el.classList && el.classList.contains('daily-input') && e.key === 'Enter') {
+      e.preventDefault();
+      el.blur();
+      // 某些浏览器里 Enter + blur 不一定触发 change，这里直接应用一次（重复调用无副作用）
+      applyDailyNumberInput(el);
+    }
   });
 
   document.addEventListener('keydown', function (e) {
