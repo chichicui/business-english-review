@@ -1,6 +1,6 @@
 /* 离线缓存：联网时优先取最新文件（no-cache 走 304 校验，避免 GitHub Pages 的 10 分钟强缓存）并写入缓存，
    断网时回退到缓存。升级静态资源结构时把 CACHE 版本号 +1 即可。 */
-var CACHE = 'ber-cache-v4';
+var CACHE = 'ber-cache-v5';
 var ASSETS = [
   './',
   './index.html',
