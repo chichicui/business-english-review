@@ -1,0 +1,16 @@
+{
+  "name": "商英记忆 · 商务英语期末复习",
+  "short_name": "商英记忆",
+  "description": "类墨墨背单词的记忆算法与复习安排，支持 GitHub Gist 手动云同步",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f6f1",
+  "theme_color": "#0c8f7c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
