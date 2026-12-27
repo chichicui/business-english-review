@@ -102,6 +102,7 @@
         ease: ease,
         reps: Math.max(0, parseInt(p.reps, 10) || 0),
         lapses: Math.max(0, parseInt(p.lapses, 10) || 0),
+        need: Math.max(0, parseInt(p.need, 10) || 0),
         first: first,
         last: last
       };
@@ -798,11 +799,12 @@
         '<details class="help-box help-algo">' +
           '<summary>记忆算法与复习安排（类墨墨背单词）</summary>' +
           '<ul>' +
-            '<li><b>新卡</b>：认识 → 1 天后复习；模糊 → 10 分钟后再次出现；忘记 → 5 分钟后再次出现（直到认识才算毕业）。</li>' +
-            '<li><b>复习卡 · 忘记</b>：10 分钟后重学，间隔缩为原来的 1/4，ease −0.2。</li>' +
-            '<li><b>复习卡 · 模糊</b>：间隔 ×1.2，ease −0.15。</li>' +
+            '<li><b>新卡</b>：认识 → 1 天后复习；模糊 → 当天还需再答对 2 次；忘记 → 当天还需再答对 3 次。</li>' +
+            '<li><b>当天巩固</b>：每次都在当天稍后的随机时刻再出现（不固定几分钟）；这 2 / 3 次必须<b>全部选「认识」</b>才算当天过关，中途选忘记 / 模糊会把次数重置为 3 / 2 次。</li>' +
+            '<li><b>复习卡 · 忘记</b>：间隔缩为原来的 1/4，ease −0.2；当天还需再答对 3 次后才按新间隔复习。</li>' +
+            '<li><b>复习卡 · 模糊</b>：间隔 ×1.2，ease −0.15；当天还需再答对 2 次后才按新间隔复习。</li>' +
             '<li><b>复习卡 · 认识</b>：间隔 ×ease（至少 +1 天），ease +0.05（初始 2.4，范围 1.3–3.0）。</li>' +
-            '<li><b>每日任务</b> = 今天到期的复习卡 + 每日新卡额度；当天再忘的卡片会回到本次队列，直到记住。</li>' +
+            '<li><b>每日任务</b> = 今天到期的复习卡 + 每日新卡额度；当天忘 / 模糊的卡片会在当天随机时刻再出现，直到还清次数才算完成并打卡。</li>' +
             '<li><b>打卡</b>：完成当日全部到期任务后自动记录；「连续打卡」按打卡日历统计。</li>' +
             '<li><b>数据</b>：进度存在浏览器 localStorage；已学 0 张时首次进入，所有卡片都是新卡。</li>' +
           '</ul>' +
@@ -1004,6 +1006,10 @@
     var selected = session.selected;
     var typeLabel = isMcq ? '选择题' : (deck.section === 'trans' ? '翻译 / 默写' : '知识点');
 
+    var needChip = (p && p.need > 0 && (p.st === 'learn' || p.st === 'relearn'))
+      ? '<span class="chip chip-need">还需答对 ' + p.need + ' 次</span>'
+      : '';
+
     var bodyHtml = '';
     if (isMcq) {
       bodyHtml += '<div class="options" role="group" aria-label="选项">' + card.options.map(function (o) {
@@ -1050,7 +1056,7 @@
         '</div>' +
         '<div class="study-body" id="study-body">' +
           '<div class="study-card animate-in">' +
-            '<div class="card-tags"><span class="chip chip-deck">' + esc(deck.name) + '</span><span class="chip chip-type">' + typeLabel + '</span>' + (card.source ? '<span class="card-source">' + esc(card.source) + '</span>' : '') + '</div>' +
+            '<div class="card-tags"><span class="chip chip-deck">' + esc(deck.name) + '</span><span class="chip chip-type">' + typeLabel + '</span>' + needChip + (card.source ? '<span class="card-source">' + esc(card.source) + '</span>' : '') + '</div>' +
             '<div class="q-text">' + esc(card.front) + '</div>' +
             bodyHtml +
           '</div>' +
@@ -1097,9 +1103,12 @@
     if (isFirst) res.newCount += 1; else res.reviewCount += 1;
     if (rating === 2) res.ok += 1; else if (rating === 1) res.hard += 1; else res.again += 1;
 
-    // 仍在今天到期的学习 / 重学卡：插回本次队列靠后的位置，稍后再见
-    if ((next.st === 'learn' || next.st === 'relearn') && next.due <= SRS.endOfDay(now)) {
-      var insertAt = Math.min(session.queue.length, session.idx + (rating === 0 ? 4 : 6));
+    // 当天还需巩固（忘记 3 次 / 模糊 2 次）的卡片：随机插回本次队列靠后的位置
+    // 至少隔 1 张，也可能直接排到队尾 —— 即“不定什么时候再出现”
+    if (next.st === 'learn' || next.st === 'relearn') {
+      var minAt = session.idx + 2;
+      var maxAt = Math.max(minAt, session.queue.length);
+      var insertAt = minAt + Math.floor(Math.random() * (maxAt - minAt + 1));
       session.queue.splice(insertAt, 0, id);
     }
     saveState();
