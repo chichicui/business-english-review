@@ -72,11 +72,15 @@
 
 html, body { margin: 0; padding: 0; }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   font-family: var(--font);
   background-color: var(--bg);
   background-image: var(--bg-grad);
-  background-attachment: fixed;
   color: var(--text);
   font-size: 15px;
   line-height: 1.55;
@@ -87,6 +91,8 @@ body {
 }
 
 body.study-open { overflow: hidden; }
+
+button, input, select, summary, a, label { touch-action: manipulation; }
 
 button, input, select { font-family: inherit; }
 button { color: inherit; }
@@ -280,7 +286,8 @@ a:hover { text-decoration: underline; }
   border: 1.5px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 14px;
+  /* 16px：避免 iOS Safari 聚焦输入框 / 下拉框时自动放大页面 */
+  font-size: 16px;
   outline: none;
   min-width: 0;
   transition: border-color 0.15s, background 0.15s;
@@ -785,6 +792,18 @@ kbd {
   .sync-pill { padding: 0 9px; }
   .mini-stat strong { font-size: 18px; }
   .sec-name { min-width: 92px; }
+}
+
+/* 触摸设备上不保留悬停态（iOS Safari 点击后 hover 会"粘住"） */
+@media (hover: none) {
+  .icon-btn:hover { background: var(--surface); border-color: var(--border); }
+  .btn-primary:hover:not(:disabled) { background: var(--accent); }
+  .btn-ghost:hover:not(:disabled) { background: var(--surface); color: var(--text-2); }
+  .btn-danger:hover { filter: none; }
+  .btn-danger-ghost:hover { background: transparent; }
+  .link-btn:hover { text-decoration: none; }
+  .opt:hover:not(:disabled) { border-color: var(--border); background: var(--surface-2); }
+  .rate-btn:hover { filter: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
