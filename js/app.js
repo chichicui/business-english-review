@@ -950,12 +950,15 @@
   function renderAnswerPanel(card, isMcq, selected) {
     var html = '<div class="answer-panel">';
     if (isMcq) {
+      var resultHtml;
       if (selected) {
         var ok = selected === card.answer;
-        html += '<div class="result-line ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓ 回答正确' : '✗ 回答错误') + ' · 正确答案 <b>' + esc(card.answer) + '</b></div>';
+        resultHtml = '<div class="result-line ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓ 回答正确' : '✗ 回答错误') + ' · 正确答案 <b>' + esc(card.answer) + '</b></div>';
       } else {
-        html += '<div class="result-line neutral">正确答案 <b>' + esc(card.answer) + '</b></div>';
+        resultHtml = '<div class="result-line neutral">正确答案 <b>' + esc(card.answer) + '</b></div>';
       }
+      html += '<div class="result-row">' + resultHtml +
+        '<button type="button" class="link-btn redo-btn" data-action="reset-mcq" title="回到作答前重新选择">选错了？重新选择</button></div>';
       if (card.back) html += '<div class="answer-block"><span class="answer-label">解析</span><div class="answer-text">' + esc(card.back) + '</div></div>';
     } else {
       html += '<div class="answer-block answer-main"><span class="answer-label">参考答案</span><div class="answer-text answer-strong">' + esc(card.answer) + '</div></div>';
@@ -1018,9 +1021,8 @@
         if (revealed) {
           if (o.k === card.answer) cls += ' is-correct';
           else if (o.k === selected) cls += ' is-wrong';
-          cls += ' is-locked';
         }
-        return '<button type="button" class="' + cls + '" data-action="pick-option" data-key="' + esc(o.k) + '"' + (revealed ? ' disabled' : '') + '>' +
+        return '<button type="button" class="' + cls + '" data-action="pick-option" data-key="' + esc(o.k) + '"' + (revealed ? ' title="点击可改选"' : '') + '>' +
           '<span class="opt-key">' + esc(o.k) + '</span><span class="opt-text">' + esc(o.t) + '</span></button>';
       }).join('') + '</div>';
       if (!revealed) {
@@ -1082,11 +1084,30 @@
     scrollAnswerIntoView();
   }
   function pickOption(key) {
-    if (!session || session.ended || session.revealed) return;
+    if (!session || session.ended) return;
+    if (!session.revealed) {
+      session.selected = key;
+      session.revealed = true;
+      renderStudy();
+      scrollAnswerIntoView();
+      return;
+    }
+    // 已经显示答案后仍可改选：直接点另一个选项即可（选错了不用退出）
+    if (session.selected === key) return;
+    var body = document.getElementById('study-body');
+    var keepTop = body ? body.scrollTop : 0;
     session.selected = key;
-    session.revealed = true;
     renderStudy();
-    scrollAnswerIntoView();
+    body = document.getElementById('study-body');
+    if (body) body.scrollTop = keepTop;
+  }
+
+  /** 选择题回到作答前状态，可重新选择 */
+  function resetMcqChoice() {
+    if (!session || session.ended || !session.revealed) return;
+    session.revealed = false;
+    session.selected = null;
+    renderStudy();
   }
 
   function rateCurrent(rating) {
@@ -1544,6 +1565,7 @@
       case 'back-library': libraryDeckId = null; renderTab('library'); window.scrollTo(0, 0); break;
       case 'reveal': revealCurrent(); break;
       case 'pick-option': pickOption(el.dataset.key); break;
+      case 'reset-mcq': resetMcqChoice(); break;
       case 'rate': rateCurrent(parseInt(el.dataset.rating, 10)); break;
       case 'prev-card': undoLastRating(); break;
       case 'close-study': handleCloseStudy(); break;
